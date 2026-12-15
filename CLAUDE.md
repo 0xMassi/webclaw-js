@@ -46,8 +46,7 @@ Everything substantive is in four files under `src/` (re-exported from `index.ts
 **HTTP layer** — every method funnels through private `request<T>()`, which
 applies an `AbortController` timeout and maps the HTTP status to an error class.
 The `post`/`get`/`patch`/`del` wrappers set the method and the
-`Authorization: Bearer <apiKey>` header; `request()` itself sets no headers.
-Only `post` accepts a `timeoutMs` override. To add an endpoint: add types to
+`Authorization: Bearer <apiKey>` header; `request()` itself sets no headers. To add an endpoint: add types to
 `types.ts`, a method to `client.ts` calling the right wrapper, tests, and a
 README section (endpoint commits touch all four). A DELETE that returns a body
 calls `request` directly, because `del` is `Promise<void>` — pass the
@@ -83,10 +82,10 @@ deadline passes.
 
 ## Important Details
 
-- **Async *start* calls disable the per-request timeout** (`crawl`/`research`/
-  `leadBatch` pass `null` as the `timeoutMs` arg to `post`). The start can
-  outlast the 30s sync budget; completion is bounded by the poll loop's own
-  `(interval, maxWait)` deadline instead. Don't "fix" this by adding a timeout.
+- **Every request, async *start* calls included, uses the client timeout.**
+  `crawl`/`research` starts used to run without one and could hang forever on
+  a stalled connection. Completion is then bounded by the poll loop's own
+  `(interval, maxWait)` deadline.
 - **`pollUntilDone` is resilience-tuned**: a per-poll `TimeoutError` or `429`
   is *transient* — swallowed, loop continues (deep research can take ~20 min
   with sub-second polls). 429 honors `retry-after`. Bails after

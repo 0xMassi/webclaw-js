@@ -92,9 +92,7 @@ export class Webclaw {
    */
   async crawl(params: CrawlRequest): Promise<CrawlJob> {
     if (!params.url) throw new Error("url is required");
-    // Async start: no per-request timeout. The job is awaited via
-    // polling (which keeps its own deadline), not this call.
-    const res = await this.post<CrawlStartResponse>("/v1/crawl", params, null);
+    const res = await this.post<CrawlStartResponse>("/v1/crawl", params);
     return new CrawlJob(res.id, this);
   }
 
@@ -221,18 +219,12 @@ export class Webclaw {
   ): Promise<ResearchResponse> {
     if (!params.query) throw new Error("query is required");
     const { maxIterations, maxSources, ...rest } = params;
-    // Async start: no per-request timeout. Completion is awaited via
-    // polling below, which enforces its own (interval, maxWait) deadline.
     const start = await this.post<ResearchStartResponse>(
       "/v1/research",
       { ...rest, max_iterations: rest.max_iterations ?? maxIterations, max_sources: rest.max_sources ?? maxSources },
-      null,
     );
 
     const interval = opts.interval ?? 2_000;
-    // The API runs every research job in deep mode (the deprecated
-    // `params.deep` flag is ignored), so always default to the 20-minute
-    // window. An explicit opts.maxWait still wins.
     const maxWait = opts.maxWait ?? 1_200_000;
 
     return pollUntilDone(
@@ -475,37 +467,23 @@ export class Webclaw {
 
   // -- Internal HTTP layer --
 
-  /**
-   * @param timeoutMs - Per-request abort deadline. Defaults to the
-   *   client timeout. Pass `null` to disable the deadline entirely —
-   *   used for async *start* calls (crawl/research start) which can
-   *   legitimately take longer than the sync-call budget; their results
-   *   are then awaited via polling, which keeps its own timeout.
-   */
-  private async request<T>(
-    path: string,
-    init: RequestInit,
-    timeoutMs: number | null = this.timeout,
-  ): Promise<T> {
+  private async request<T>(path: string, init: RequestInit): Promise<T> {
     const url = `${this.baseUrl}${path}`;
     const controller = new AbortController();
-    const timer =
-      timeoutMs === null
-        ? null
-        : setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), this.timeout);
 
     let res: Response;
     try {
       res = await fetch(url, { ...init, signal: controller.signal });
     } catch (err: unknown) {
       if (isAbortError(err)) {
-        throw new TimeoutError(timeoutMs ?? this.timeout);
+        throw new TimeoutError(this.timeout);
       }
       throw new WebclawError(
         err instanceof Error ? err.message : "Network request failed",
       );
     } finally {
-      if (timer !== null) clearTimeout(timer);
+      clearTimeout(timer);
     }
 
     if (res.ok) {
@@ -550,23 +528,15 @@ export class Webclaw {
     throw err;
   }
 
-  private post<T>(
-    path: string,
-    body: unknown,
-    timeoutMs: number | null = this.timeout,
-  ): Promise<T> {
-    return this.request<T>(
-      path,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${this.apiKey}`,
-        },
-        body: JSON.stringify(body),
+  private post<T>(path: string, body: unknown): Promise<T> {
+    return this.request<T>(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${this.apiKey}`,
       },
-      timeoutMs,
-    );
+      body: JSON.stringify(body),
+    });
   }
 
   private get<T>(path: string): Promise<T> {

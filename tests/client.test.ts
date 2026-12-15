@@ -1109,40 +1109,18 @@ describe("research polling", () => {
 // ---- Async start calls ignore the per-request timeout ----
 
 describe("async start timeout", () => {
-  it("crawl start is not aborted by the client timeout", async () => {
-    const wc = client({ timeout: 20 });
-    // Resolve the start well after the 20ms client timeout would have
-    // fired; with the timeout disabled for start calls it still works.
-    fetchSpy.mockImplementationOnce(
-      () =>
-        new Promise<Response>((resolve) =>
-          setTimeout(
-            () => resolve(jsonResponse({ id: "slow-job", status: "running" })),
-            60,
-          ),
-        ),
-    );
-    const job = await wc.crawl({ url: "https://example.com" });
-    expect(job.id).toBe("slow-job");
+  it("crawl start is bounded by the client timeout", async () => {
+    fetchSpy.mockImplementationOnce(abortableFetch);
+    await expect(
+      client({ timeout: 20 }).crawl({ url: "https://example.com" }),
+    ).rejects.toBeInstanceOf(TimeoutError);
   });
 
-  it("research start is not aborted by the client timeout", async () => {
-    const wc = client({ timeout: 20 });
-    fetchSpy.mockImplementationOnce(
-      () =>
-        new Promise<Response>((resolve) =>
-          setTimeout(
-            () => resolve(jsonResponse({ id: "r-slow", status: "running" })),
-            60,
-          ),
-        ),
-    );
-    // Status poll completes immediately.
-    fetchSpy.mockResolvedValueOnce(
-      jsonResponse({ id: "r-slow", query: "q", status: "completed" }),
-    );
-    const res = await wc.research({ query: "q" }, { interval: 5 });
-    expect(res.status).toBe("completed");
+  it("research start is bounded by the client timeout", async () => {
+    fetchSpy.mockImplementationOnce(abortableFetch);
+    await expect(
+      client({ timeout: 20 }).research({ query: "q" }, { interval: 5 }),
+    ).rejects.toBeInstanceOf(TimeoutError);
   });
 });
 

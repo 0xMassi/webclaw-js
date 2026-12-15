@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `search()` no longer sends the deprecated `topic` field. The API rejects unknown fields with a 400, so a call that passed `topic` failed. The parameter is still accepted and logs a warning.
+- `crawl()` and `research()` start requests now use the client `timeout`. They ran without a deadline and could hang forever on a stalled connection.
 
 ## 0.7.0 - 2026-11-23
 
