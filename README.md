@@ -479,9 +479,9 @@ do {
 } while (cursor !== null);
 ```
 
-### Firecrawl v2 compatibility
+### `/v2` compatibility endpoints
 
-The API also exposes a Firecrawl-compatible surface at `/v2/scrape`, `/v2/crawl`, and `/v2/search`. These endpoints are not yet wrapped by this SDK (future work) — call them directly if you need Firecrawl drop-in compatibility today.
+The API also exposes a v2-format compatibility surface at `/v2/scrape`, `/v2/crawl`, and `/v2/search`. This SDK does not wrap these endpoints; call them directly if you need them.
 
 ## Error Handling
 
