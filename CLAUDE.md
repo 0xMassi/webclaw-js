@@ -68,15 +68,14 @@ calls `request` directly, because `del` is `Promise<void>` — pass the
 
 Error message prefers the JSON `{ "error": ... }` field, falling back to raw body then `statusText`.
 
-**Async jobs** — three shapes, intentionally asymmetric:
+**Async jobs** — two shapes, intentionally asymmetric:
 
 | Method | Shape | Poll default (`interval`, `maxWait`) |
 |--------|-------|--------------------------------------|
 | `crawl()` | returns a **`CrawlJob` handle** → `.waitForCompletion()` / `.getStatus()` | 2s, 5 min |
 | `research()` | **auto-polls inline**, returns the final `ResearchResponse` | 2s, 20 min |
-| `leadBatch()` | returns a **start response** (id + accepted count) → `waitForLeadBatch(id)` | 2s, 10 min |
 
-`waitForCrawl(id)` / `waitForResearch(id)` / `waitForLeadBatch(id)` poll a job
+`waitForCrawl(id)` / `waitForResearch(id)` poll a job
 you already have an id for (mirrors sdk-go's `WaitFor*`). All run through
 `pollUntilDone`, which polls until status is `completed`/`failed` or the outer
 deadline passes.

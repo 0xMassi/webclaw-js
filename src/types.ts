@@ -47,9 +47,9 @@ export interface ScrapeRequest {
  * Structured YouTube metadata returned by `/v1/scrape` for any
  * `youtube.com/watch`, `youtube.com/shorts`, or `youtu.be/` URL.
  *
- * Populated via the server's yt-dlp short-circuit (preferred) or the
- * standard pipeline's vertical YouTube extractor (transcript will be
- * `null` on this fallback path).
+ * Populated by the server's video transcript path (preferred) or the
+ * standard YouTube extractor (transcript will be `null` on that
+ * fallback path).
  */
 export interface YouTubeData {
   video_id: string | null;
@@ -102,7 +102,7 @@ export interface ScrapeResponse {
    *  youtu.be. Carries channel, duration, view count, tags, etc. */
   youtube?: YouTubeData;
   /** Auto-caption transcript text (newline-joined). Only present when
-   *  the yt-dlp short-circuit fired and the video has captions. */
+   *  the video transcript path succeeded and the video has captions. */
   transcript?: string;
 }
 
