@@ -141,6 +141,8 @@ version/publish workflow.
 
 - **`baseUrl` SSRF/key-exfil**: the `apiKey` is sent as a Bearer token to whatever
   origin `baseUrl` is set to. Never point it at untrusted input. (Noted on `WebclawConfig.baseUrl`.)
+  A plain-http `baseUrl` to a non-loopback host logs one `console.warn` per client, and
+  `request()` passes `redirect: "error"` so a redirect can never carry the key elsewhere.
 - **`endpoints()` output is untrusted**: `endpoints`/`hosts`/`value`/`source` are
   extracted from attacker-influenced page JS and are **not** sanitized. Never feed
   them into another fetch, shell, eval, or SQL without your own validation.

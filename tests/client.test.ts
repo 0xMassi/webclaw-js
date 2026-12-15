@@ -69,6 +69,28 @@ describe("Webclaw constructor", () => {
       expect.anything(),
     );
   });
+
+  it("warns when the API key would travel over plain http to a remote host", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    client({ baseUrl: "http://api.example.com" });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain("plain http");
+  });
+
+  it("does not warn for https or loopback http", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    client();
+    client({ baseUrl: "http://localhost:3000" });
+    client({ baseUrl: "http://127.0.0.1" });
+    client({ baseUrl: "http://[::1]:8080/" });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("refuses to follow redirects", async () => {
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ urls: [], count: 0 }));
+    await client().map({ url: "https://example.com" });
+    expect(fetchSpy.mock.calls[0][1].redirect).toBe("error");
+  });
 });
 
 // ---- Auth header ----
