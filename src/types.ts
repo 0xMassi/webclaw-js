@@ -323,7 +323,7 @@ export type SearchFreshness = "hour" | "day" | "week" | "month" | "year";
 export interface SearchRequest {
   query: string;
   num_results?: number;
-  /** @deprecated Ignored by the hosted API. Use query and the search filters instead. */
+  /** @deprecated Not sent to the API; the SDK drops it and warns. Use query and the search filters instead. */
   topic?: string;
   scrape?: boolean;
   formats?: string[];
@@ -650,6 +650,8 @@ export interface WebclawConfig {
    * SECURITY: your `apiKey` is sent as a Bearer token to whatever
    * origin you set here. Only point this at hosts you trust — never
    * at a value derived from untrusted input (SSRF / key-exfil footgun).
+   * A plain `http://` URL to a host other than localhost logs a warning,
+   * and redirects are never followed.
    */
   baseUrl?: string;
   /** Request timeout in milliseconds. Default 30_000. */

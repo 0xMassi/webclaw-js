@@ -131,8 +131,8 @@ Use `published_after` / `published_before` (`YYYY-MM-DD`) instead of
 `freshness` when you need explicit provider discovery hints;
 `published_before` is exclusive. These hints do not verify a result's actual
 publication date, so inspect the source timestamp when correctness matters.
-`topic` remains accepted for compatibility but is deprecated and ignored by
-the hosted API.
+`topic` is deprecated: the SDK still accepts it but drops it from the request
+and logs a warning, because the API rejects unknown fields.
 
 ### Map
 
@@ -538,7 +538,7 @@ const client = new Webclaw({
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `apiKey` | `string` | required | Your Webclaw API key |
-| `baseUrl` | `string` | `https://api.webclaw.io` | API base URL |
+| `baseUrl` | `string` | `https://api.webclaw.io` | API base URL. A plain `http://` URL to a non-loopback host logs a warning, since the key would travel unencrypted. Redirects are never followed. |
 | `timeout` | `number` | `30000` | Request timeout in milliseconds |
 
 ## TypeScript

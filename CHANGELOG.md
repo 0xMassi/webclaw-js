@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `search()` no longer sends the deprecated `topic` field. The API rejects unknown fields with a 400, so a call that passed `topic` failed. The parameter is still accepted and logs a warning.
+- `crawl()` and `research()` start requests now use the client `timeout`. They ran without a deadline and could hang forever on a stalled connection.
+- The client warns once (`console.warn`) when `baseUrl` is plain `http://` to a host other than localhost, `127.0.0.1` or `::1`, because the API key would be sent unencrypted. Requests no longer follow redirects (`redirect: "error"`); a redirect now fails with a `WebclawError`.
+
 ## 0.7.0 - 2026-11-23
 
 - `WebclawError` (and every subclass) now has `requestId?: string`, read from the `x-request-id` response header or the error body's `request_id`. When present it is appended to the message as `(request id: <id>)`. This changes the error text: code that compares error messages exactly, or snapshot tests of them, needs updating.
