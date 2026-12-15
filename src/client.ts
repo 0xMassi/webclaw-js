@@ -189,7 +189,11 @@ export class Webclaw {
    */
   async search(params: SearchRequest): Promise<SearchResponse> {
     if (!params.query) throw new Error("query is required");
-    return this.post<SearchResponse>("/v1/search", params);
+    const { topic, ...body } = params;
+    if (topic !== undefined) {
+      console.warn("webclaw: search() `topic` is deprecated and is no longer sent to the API.");
+    }
+    return this.post<SearchResponse>("/v1/search", body);
   }
 
   /**

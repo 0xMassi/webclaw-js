@@ -573,7 +573,6 @@ describe("search", () => {
     expect(body).toEqual({
       query: "q",
       num_results: 10,
-      topic: "news",
       scrape: false,
       formats: ["markdown"],
       country: "us",
@@ -588,6 +587,19 @@ describe("search", () => {
       no_cache: true,
       max_cache_age: 300,
     });
+  });
+
+  it("drops the deprecated topic from the wire and warns", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    fetchSpy.mockResolvedValueOnce(
+      jsonResponse({ query: "q", results: [], scrape: false }),
+    );
+
+    await client().search({ query: "q", topic: "news" });
+
+    const body = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    expect(body).toEqual({ query: "q" });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("topic"));
   });
 
   it("sends explicit publication date bounds", async () => {

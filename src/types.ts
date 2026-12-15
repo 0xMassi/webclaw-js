@@ -323,7 +323,7 @@ export type SearchFreshness = "hour" | "day" | "week" | "month" | "year";
 export interface SearchRequest {
   query: string;
   num_results?: number;
-  /** @deprecated Ignored by the hosted API. Use query and the search filters instead. */
+  /** @deprecated Not sent to the API; the SDK drops it and warns. Use query and the search filters instead. */
   topic?: string;
   scrape?: boolean;
   formats?: string[];
