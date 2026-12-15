@@ -135,7 +135,8 @@ Published as `@webclaw/sdk`, `files: ["dist"]` only. `package-lock.json` **is**
 tracked deliberately (deterministic CI + contributor parity). `.npmrc` is
 gitignored and reads `NPM_TOKEN` from the environment. Bump `package.json`
 version in the release commit (`chore: release X.Y.Z`) — there is no automated
-version/publish workflow.
+version/publish workflow. `npm publish` runs `prepublishOnly` (`build` then
+`check:package`), so a stale or broken `dist/` cannot ship.
 
 ## Security Notes
 
