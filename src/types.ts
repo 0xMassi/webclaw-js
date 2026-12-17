@@ -25,10 +25,23 @@ export type BrowserAction =
   | { type: "executeJavascript"; code: string }
   | { type: "press"; key: string };
 
-export type ScrapeFormat = Format | "extract" | "links" | "rawHtml" | "attributes" | "query";
+export type ScrapeFormat =
+  | Format
+  | "extract"
+  | "links"
+  | "rawHtml"
+  | "attributes"
+  | "query"
+  | "brand"
+  | "summary"
+  | "endpoints"
+  | "diff";
 
 export interface ScrapeRequest {
-  url: string;
+  /** Single URL to scrape (mutually exclusive with `urls`). */
+  url?: string;
+  /** Up to 100 URLs for parallel multi-URL scraping (mutually exclusive with `url`). */
+  urls?: string[];
   formats?: ScrapeFormat[];
   extract?: Pick<ExtractRequest, "schema" | "prompt">;
   include_selectors?: string[];
@@ -41,6 +54,22 @@ export interface ScrapeRequest {
   actions?: BrowserAction[];
   query?: string;
   attribute_selectors?: Array<{ selector: string; attribute: string }>;
+  /** Maximum sentences when `formats` includes `"summary"` (1-50). */
+  max_sentences?: number;
+  /** Include third-party hosts when `formats` includes `"endpoints"`. */
+  include_third_party?: boolean;
+  /** Maximum JS bundles to scan when `formats` includes `"endpoints"` (1-20). */
+  max_bundles?: number;
+  /** Previous extraction snapshot when `formats` includes `"diff"`. */
+  previous?: Record<string, unknown>;
+  /** Maximum concurrent fetches in multi-URL (`urls`) mode. */
+  concurrency?: number;
+  /** Stream NDJSON lines in multi-URL (`urls`) mode. */
+  stream?: boolean;
+  /** Expand public Reddit reply links in Markdown. */
+  expand_replies?: boolean;
+  /** Set `false` to skip anti-bot escalation on protected pages. */
+  antibot?: boolean;
 }
 
 /**
@@ -96,8 +125,20 @@ export interface ScrapeResponse {
    *  youtu.be. Carries channel, duration, view count, tags, etc. */
   youtube?: YouTubeData;
   /** Auto-caption transcript text (newline-joined). Only present when
-   *  the yt-dlp short-circuit fired and the video has captions. */
+   *  YouTube extraction returned captions. */
   transcript?: string;
+  /** Brand identity returned when `formats` includes `"brand"`. */
+  brand?: BrandResponse;
+  /** Concise LLM summary returned when `formats` includes `"summary"`. */
+  summary?: string;
+  /** Discovered API endpoints returned when `formats` includes `"endpoints"`. */
+  endpoints?: EndpointsResponse;
+  /** Content diff returned when `formats` includes `"diff"`. */
+  diff?: DiffResponse;
+  /** Structured Reddit thread + coverage when scraping a Reddit post. */
+  reddit?: Record<string, unknown>;
+  /** Per-URL results returned in multi-URL (`urls`) batch mode. */
+  results?: Array<BatchResultSuccess | BatchResultError>;
 }
 
 // -- POST /v1/crawl --
@@ -662,40 +703,4 @@ export interface ResearchPollOptions {
   interval?: number;
   /** Maximum time to wait in ms. Default 1_200_000 (20 min) — research always runs in deep mode. */
   maxWait?: number;
-}
-
-// -- Vertical extractor types --
-
-/** One catalog entry from `GET /v1/extractors`. */
-export interface ExtractorInfo {
-  /** URL-safe identifier, e.g. "reddit", "github_repo". */
-  name: string;
-  /** Human-friendly display label, e.g. "Reddit thread". */
-  label: string;
-  /** One-line description of what the extractor returns. */
-  description: string;
-  /** Glob-ish URL patterns the extractor claims (for documentation). */
-  url_patterns: string[];
-}
-
-/** Response shape of `GET /v1/extractors`. */
-export interface ListExtractorsResponse {
-  extractors: ExtractorInfo[];
-}
-
-/**
- * Response shape of `POST /v1/scrape/{vertical}`.
- *
- * `data` is extractor-specific: the fields depend on which vertical
- * ran. Narrow to your own type at the call site rather than shipping
- * 28 exhaustive definitions. Keeps the SDK current with the server
- * as new extractors land without requiring a new SDK release.
- */
-export interface VerticalScrapeResponse {
-  /** The extractor name that ran. */
-  vertical: string;
-  /** The URL that was requested. */
-  url: string;
-  /** Extractor-specific typed JSON. Shape depends on `vertical`. */
-  data: Record<string, unknown>;
 }
