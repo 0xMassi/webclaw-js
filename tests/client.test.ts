@@ -1271,3 +1271,46 @@ it("normalizes research aliases and preserves source evidence through polling", 
   expect(result.sources?.[0]).toEqual(source);
   expect(result.findings?.[0].evidence?.[0].quote).toBe("Source text");
 });
+
+it("supports unified scrape formats, multi-URL urls mode, and omits retired vertical methods", async () => {
+  const c = client();
+  expect("listExtractors" in c).toBe(false);
+  expect("scrapeVertical" in c).toBe(false);
+
+  fetchSpy.mockResolvedValueOnce(
+    jsonResponse({
+      url: "https://example.com",
+      metadata: { title: "Example" },
+      markdown: "# Example",
+      summary: "Short summary.",
+      brand: { name: "Example" },
+      endpoints: { endpoint_count: 1, bundles_scanned: 0, endpoints: [], hosts: [] },
+    }),
+  );
+  const enriched = await c.scrape({
+    url: "https://example.com",
+    formats: ["markdown", "brand", "summary", "endpoints"],
+    max_sentences: 2,
+    include_third_party: true,
+  });
+  expect(JSON.parse(fetchSpy.mock.calls[0][1].body)).toEqual({
+    url: "https://example.com",
+    formats: ["markdown", "brand", "summary", "endpoints"],
+    max_sentences: 2,
+    include_third_party: true,
+  });
+  expect(enriched.summary).toBe("Short summary.");
+  expect(enriched.endpoints?.endpoint_count).toBe(1);
+
+  fetchSpy.mockResolvedValueOnce(
+    jsonResponse({
+      results: [{ url: "https://example.com", markdown: "hi" }],
+    }),
+  );
+  const multi = await c.scrape({
+    urls: ["https://example.com"],
+    formats: ["markdown"],
+    concurrency: 3,
+  });
+  expect(multi.results?.[0].url).toBe("https://example.com");
+});

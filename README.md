@@ -71,31 +71,27 @@ result.cache     // { status: "hit" | "miss" | "bypass" }
 result.warning   // string | undefined
 ```
 
-### Vertical extractors
+### Unified scrape formats (brand, summary, endpoints, diff, extract, multi-URL)
 
-Site-specific extractors return structured JSON (GitHub, Reddit, Amazon, YouTube, PyPI, HuggingFace, Trustpilot, etc.) instead of generic markdown. See the [catalog](https://webclaw.io/docs/api/vertical) for the full list.
+Combine multiple output formats in a single `POST /v1/scrape` call, or pass `urls` for parallel batch scraping:
 
 ```typescript
-// Discover available extractors
-const catalog = await client.listExtractors();
-catalog.extractors.forEach((e) => console.log(e.name, "-", e.label));
+// Single fetch returning markdown, brand identity, LLM summary, and JS API endpoints
+const enriched = await client.scrape({
+  url: "https://example.com",
+  formats: ["markdown", "brand", "summary", "endpoints"],
+  max_sentences: 2,
+});
+console.log(enriched.summary, enriched.brand, enriched.endpoints?.endpoint_count);
 
-// Run a specific extractor
-const pr = await client.scrapeVertical(
-  "github_pr",
-  "https://github.com/rust-lang/rust/pull/123456",
-);
-console.log(pr.data); // { title, state, author, commits, reviews, ... }
-
-// Amazon product as typed JSON
-const product = await client.scrapeVertical(
-  "amazon_product",
-  "https://www.amazon.com/dp/B0C6KKQ7ND",
-);
-console.log(product.data.price, product.data.rating);
+// Multi-URL parallel scraping via scrape()
+const multi = await client.scrape({
+  urls: ["https://example.com", "https://example.org"],
+  formats: ["markdown"],
+  concurrency: 5,
+});
+console.log(multi.results?.length);
 ```
-
-The `data` field is extractor-specific; call `listExtractors()` to discover what each returns.
 
 ### Search
 
