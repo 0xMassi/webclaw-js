@@ -12,6 +12,7 @@ import {
   TimeoutError,
   WebclawError,
 } from "./errors.js";
+import { validateBaseUrl } from "./webhooks.js";
 import type {
   BatchRequest,
   BatchResponse,
@@ -67,7 +68,7 @@ export class Webclaw {
   constructor(config: WebclawConfig) {
     if (!config.apiKey) throw new Error("apiKey is required");
     this.apiKey = config.apiKey;
-    this.baseUrl = (config.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
+    this.baseUrl = validateBaseUrl(config.baseUrl ?? DEFAULT_BASE_URL);
     this.timeout = config.timeout ?? DEFAULT_TIMEOUT;
   }
 
