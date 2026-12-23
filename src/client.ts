@@ -12,6 +12,7 @@ import {
   TimeoutError,
   WebclawError,
 } from "./errors.js";
+import { validateBaseUrl } from "./webhooks.js";
 import type {
   BatchRequest,
   BatchResponse,
@@ -56,7 +57,6 @@ import type {
 
 const DEFAULT_BASE_URL = "https://api.webclaw.io";
 const DEFAULT_TIMEOUT = 30_000;
-const LOOPBACK_HTTP = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i;
 
 export class Webclaw {
   private readonly apiKey: string;
@@ -66,12 +66,7 @@ export class Webclaw {
   constructor(config: WebclawConfig) {
     if (!config.apiKey) throw new Error("apiKey is required");
     this.apiKey = config.apiKey;
-    this.baseUrl = (config.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
-    if (/^http:\/\//i.test(this.baseUrl) && !LOOPBACK_HTTP.test(this.baseUrl)) {
-      console.warn(
-        `webclaw: baseUrl ${this.baseUrl} uses plain http; your API key will be sent unencrypted. Use https.`,
-      );
-    }
+    this.baseUrl = validateBaseUrl(config.baseUrl ?? DEFAULT_BASE_URL);
     this.timeout = config.timeout ?? DEFAULT_TIMEOUT;
   }
 

@@ -534,7 +534,7 @@ const client = new Webclaw({
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `apiKey` | `string` | required | Your Webclaw API key |
-| `baseUrl` | `string` | `https://api.webclaw.io` | API base URL. A plain `http://` URL to a non-loopback host logs a warning, since the key would travel unencrypted. Redirects are never followed. |
+| `baseUrl` | `string` | `https://api.webclaw.io` | API base URL. A plain `http://` URL to a non-loopback host is refused, since the key would travel unencrypted. Redirects are never followed. |
 | `timeout` | `number` | `30000` | Request timeout in milliseconds |
 
 ## TypeScript
