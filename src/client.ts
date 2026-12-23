@@ -56,6 +56,7 @@ import type {
 
 const DEFAULT_BASE_URL = "https://api.webclaw.io";
 const DEFAULT_TIMEOUT = 30_000;
+const LOOPBACK_HTTP = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i;
 
 export class Webclaw {
   private readonly apiKey: string;
@@ -66,6 +67,11 @@ export class Webclaw {
     if (!config.apiKey) throw new Error("apiKey is required");
     this.apiKey = config.apiKey;
     this.baseUrl = (config.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
+    if (/^http:\/\//i.test(this.baseUrl) && !LOOPBACK_HTTP.test(this.baseUrl)) {
+      console.warn(
+        `webclaw: baseUrl ${this.baseUrl} uses plain http; your API key will be sent unencrypted. Use https.`,
+      );
+    }
     this.timeout = config.timeout ?? DEFAULT_TIMEOUT;
   }
 
@@ -92,9 +98,7 @@ export class Webclaw {
    */
   async crawl(params: CrawlRequest): Promise<CrawlJob> {
     if (!params.url) throw new Error("url is required");
-    // Async start: no per-request timeout. The job is awaited via
-    // polling (which keeps its own deadline), not this call.
-    const res = await this.post<CrawlStartResponse>("/v1/crawl", params, null);
+    const res = await this.post<CrawlStartResponse>("/v1/crawl", params);
     return new CrawlJob(res.id, this);
   }
 
@@ -189,7 +193,11 @@ export class Webclaw {
    */
   async search(params: SearchRequest): Promise<SearchResponse> {
     if (!params.query) throw new Error("query is required");
-    return this.post<SearchResponse>("/v1/search", params);
+    const { topic, ...body } = params;
+    if (topic !== undefined) {
+      console.warn("webclaw: search() `topic` is deprecated and is no longer sent to the API.");
+    }
+    return this.post<SearchResponse>("/v1/search", body);
   }
 
   /**
@@ -217,18 +225,12 @@ export class Webclaw {
   ): Promise<ResearchResponse> {
     if (!params.query) throw new Error("query is required");
     const { maxIterations, maxSources, ...rest } = params;
-    // Async start: no per-request timeout. Completion is awaited via
-    // polling below, which enforces its own (interval, maxWait) deadline.
     const start = await this.post<ResearchStartResponse>(
       "/v1/research",
       { ...rest, max_iterations: rest.max_iterations ?? maxIterations, max_sources: rest.max_sources ?? maxSources },
-      null,
     );
 
     const interval = opts.interval ?? 2_000;
-    // The API runs every research job in deep mode (the deprecated
-    // `params.deep` flag is ignored), so always default to the 20-minute
-    // window. An explicit opts.maxWait still wins.
     const maxWait = opts.maxWait ?? 1_200_000;
 
     return pollUntilDone(
@@ -428,42 +430,26 @@ export class Webclaw {
 
   // -- Internal HTTP layer --
 
-  /**
-   * @param timeoutMs - Per-request abort deadline. Defaults to the
-   *   client timeout. Pass `null` to disable the deadline entirely —
-   *   used for async *start* calls (crawl/research start) which can
-   *   legitimately take longer than the sync-call budget; their results
-   *   are then awaited via polling, which keeps its own timeout.
-   */
-  private async request<T>(
-    path: string,
-    init: RequestInit,
-    timeoutMs: number | null = this.timeout,
-  ): Promise<T> {
+  private async request<T>(path: string, init: RequestInit): Promise<T> {
     const url = `${this.baseUrl}${path}`;
     const controller = new AbortController();
-    const timer =
-      timeoutMs === null
-        ? null
-        : setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), this.timeout);
 
     let res: Response;
     try {
-      res = await fetch(url, { ...init, signal: controller.signal });
+      res = await fetch(url, { ...init, redirect: "error", signal: controller.signal });
     } catch (err: unknown) {
       if (isAbortError(err)) {
-        throw new TimeoutError(timeoutMs ?? this.timeout);
+        throw new TimeoutError(this.timeout);
       }
       throw new WebclawError(
         err instanceof Error ? err.message : "Network request failed",
       );
     } finally {
-      if (timer !== null) clearTimeout(timer);
+      clearTimeout(timer);
     }
 
     if (res.ok) {
-      // 204, or any other success with an empty body (some endpoints
-      // reply 200/202 with no content). Don't try to parse "" as JSON.
       const text = await res.text();
       if (text.length === 0) {
         return undefined as T;
@@ -484,35 +470,36 @@ export class Webclaw {
       body ??
       res.statusText;
 
-    if (res.status === 401) throw new AuthenticationError(message);
-    if (res.status === 402) throw new CreditLimitError(message);
-    if (res.status === 403) throw new ScopeError(message);
-    if (res.status === 404) throw new NotFoundError(message);
-    if (res.status === 429) {
-      const retryAfter = parseRetryAfter(res.headers.get("retry-after"));
-      throw new RateLimitError(retryAfter);
-    }
+    const err =
+      res.status === 401 ? new AuthenticationError(message)
+      : res.status === 402 ? new CreditLimitError(message)
+      : res.status === 403 ? new ScopeError(message)
+      : res.status === 404 ? new NotFoundError(message)
+      : res.status === 429 ? new RateLimitError(parseRetryAfter(res.headers.get("retry-after")))
+      : new WebclawError(message, res.status, parsed ?? body);
 
-    throw new WebclawError(message, res.status, parsed ?? body);
+    const bodyId =
+      parsed && typeof parsed === "object" && "request_id" in parsed
+        ? (parsed as { request_id: unknown }).request_id
+        : undefined;
+    const requestId =
+      res.headers.get("x-request-id") || (typeof bodyId === "string" && bodyId) || undefined;
+    if (requestId) {
+      err.requestId = requestId;
+      err.message = `${err.message} (request id: ${requestId})`;
+    }
+    throw err;
   }
 
-  private post<T>(
-    path: string,
-    body: unknown,
-    timeoutMs: number | null = this.timeout,
-  ): Promise<T> {
-    return this.request<T>(
-      path,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${this.apiKey}`,
-        },
-        body: JSON.stringify(body),
+  private post<T>(path: string, body: unknown): Promise<T> {
+    return this.request<T>(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${this.apiKey}`,
       },
-      timeoutMs,
-    );
+      body: JSON.stringify(body),
+    });
   }
 
   private get<T>(path: string): Promise<T> {

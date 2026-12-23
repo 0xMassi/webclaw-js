@@ -127,8 +127,8 @@ Use `published_after` / `published_before` (`YYYY-MM-DD`) instead of
 `freshness` when you need explicit provider discovery hints;
 `published_before` is exclusive. These hints do not verify a result's actual
 publication date, so inspect the source timestamp when correctness matters.
-`topic` remains accepted for compatibility but is deprecated and ignored by
-the hosted API.
+`topic` is deprecated: the SDK still accepts it but drops it from the request
+and logs a warning, because the API rejects unknown fields.
 
 ### Map
 
@@ -475,9 +475,9 @@ do {
 } while (cursor !== null);
 ```
 
-### Firecrawl v2 compatibility
+### `/v2` compatibility endpoints
 
-The API also exposes a Firecrawl-compatible surface at `/v2/scrape`, `/v2/crawl`, and `/v2/search`. These endpoints are not yet wrapped by this SDK (future work) — call them directly if you need Firecrawl drop-in compatibility today.
+The API also exposes a v2-format compatibility surface at `/v2/scrape`, `/v2/crawl`, and `/v2/search`. This SDK does not wrap these endpoints; call them directly if you need them.
 
 ## Error Handling
 
@@ -509,6 +509,18 @@ try {
 }
 ```
 
+API errors carry `err.requestId` when the server assigned one (from the `x-request-id` header, or `request_id` in the error body). It is also appended to `err.message` as `(request id: ...)`. Log it and quote it when contacting support. Early rejections (400 validation, 401, 429) may have none, in which case it is `undefined`.
+
+```typescript
+try {
+  await client.scrape({ url: "https://example.com" });
+} catch (err) {
+  if (err instanceof WebclawError) {
+    console.error(err.status, err.requestId, err.message);
+  }
+}
+```
+
 ## Configuration
 
 ```typescript
@@ -522,7 +534,7 @@ const client = new Webclaw({
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `apiKey` | `string` | required | Your Webclaw API key |
-| `baseUrl` | `string` | `https://api.webclaw.io` | API base URL |
+| `baseUrl` | `string` | `https://api.webclaw.io` | API base URL. A plain `http://` URL to a non-loopback host logs a warning, since the key would travel unencrypted. Redirects are never followed. |
 | `timeout` | `number` | `30000` | Request timeout in milliseconds |
 
 ## TypeScript

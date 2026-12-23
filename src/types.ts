@@ -76,9 +76,9 @@ export interface ScrapeRequest {
  * Structured YouTube metadata returned by `/v1/scrape` for any
  * `youtube.com/watch`, `youtube.com/shorts`, or `youtu.be/` URL.
  *
- * Populated via the server's yt-dlp short-circuit (preferred) or the
- * standard pipeline's vertical YouTube extractor (transcript will be
- * `null` on this fallback path).
+ * Populated by the server's video transcript path (preferred) or the
+ * standard YouTube extractor (transcript will be `null` on that
+ * fallback path).
  */
 export interface YouTubeData {
   video_id: string | null;
@@ -131,7 +131,7 @@ export interface ScrapeResponse {
    *  youtu.be. Carries channel, duration, view count, tags, etc. */
   youtube?: YouTubeData;
   /** Auto-caption transcript text (newline-joined). Only present when
-   *  YouTube extraction returned captions. */
+   *  the video transcript path succeeded and the video has captions. */
   transcript?: string;
   /** Brand identity returned when `formats` includes `"brand"`. */
   brand?: BrandResponse;
@@ -364,7 +364,7 @@ export type SearchFreshness = "hour" | "day" | "week" | "month" | "year";
 export interface SearchRequest {
   query: string;
   num_results?: number;
-  /** @deprecated Ignored by the hosted API. Use query and the search filters instead. */
+  /** @deprecated Not sent to the API; the SDK drops it and warns. Use query and the search filters instead. */
   topic?: string;
   scrape?: boolean;
   formats?: string[];
@@ -691,6 +691,8 @@ export interface WebclawConfig {
    * SECURITY: your `apiKey` is sent as a Bearer token to whatever
    * origin you set here. Only point this at hosts you trust — never
    * at a value derived from untrusted input (SSRF / key-exfil footgun).
+   * A plain `http://` URL to a host other than localhost logs a warning,
+   * and redirects are never followed.
    */
   baseUrl?: string;
   /** Request timeout in milliseconds. Default 30_000. */

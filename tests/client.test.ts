@@ -69,6 +69,28 @@ describe("Webclaw constructor", () => {
       expect.anything(),
     );
   });
+
+  it("warns when the API key would travel over plain http to a remote host", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    client({ baseUrl: "http://api.example.com" });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain("plain http");
+  });
+
+  it("does not warn for https or loopback http", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    client();
+    client({ baseUrl: "http://localhost:3000" });
+    client({ baseUrl: "http://127.0.0.1" });
+    client({ baseUrl: "http://[::1]:8080/" });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("refuses to follow redirects", async () => {
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ urls: [], count: 0 }));
+    await client().map({ url: "https://example.com" });
+    expect(fetchSpy.mock.calls[0][1].redirect).toBe("error");
+  });
 });
 
 // ---- Auth header ----
@@ -354,6 +376,48 @@ describe("endpoints", () => {
   });
 });
 
+describe("error request id", () => {
+  it("reads the x-request-id header first", async () => {
+    fetchSpy.mockResolvedValueOnce(
+      jsonResponse(
+        { error: "boom", request_id: "body-id" },
+        500,
+        { "x-request-id": "hdr-id" },
+      ),
+    );
+    const err = await client().scrape({ url: "https://example.com" }).catch((e) => e);
+    expect(err).toBeInstanceOf(WebclawError);
+    expect(err.requestId).toBe("hdr-id");
+    expect(err.message).toBe("boom (request id: hdr-id)");
+  });
+
+  it("falls back to the body request_id", async () => {
+    fetchSpy.mockResolvedValueOnce(
+      jsonResponse({ error: "gone", request_id: "body-id" }, 404),
+    );
+    const err = await client().scrape({ url: "https://example.com" }).catch((e) => e);
+    expect(err).toBeInstanceOf(NotFoundError);
+    expect(err.requestId).toBe("body-id");
+    expect(err.message).toBe("gone (request id: body-id)");
+  });
+
+  it("carries it on RateLimitError from the header", async () => {
+    fetchSpy.mockResolvedValue(
+      jsonResponse({ error: "slow down" }, 429, { "x-request-id": "rl-id" }),
+    );
+    const err = await client().scrape({ url: "https://example.com" }).catch((e) => e);
+    expect(err).toBeInstanceOf(RateLimitError);
+    expect(err.requestId).toBe("rl-id");
+  });
+
+  it("is undefined when absent", async () => {
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ error: "invalid url" }, 400));
+    const err = await client().scrape({ url: "x" }).catch((e) => e);
+    expect(err.requestId).toBeUndefined();
+    expect(err.message).toBe("invalid url");
+  });
+});
+
 // ---- POST /v1/batch ----
 
 describe("batch", () => {
@@ -531,7 +595,6 @@ describe("search", () => {
     expect(body).toEqual({
       query: "q",
       num_results: 10,
-      topic: "news",
       scrape: false,
       formats: ["markdown"],
       country: "us",
@@ -546,6 +609,19 @@ describe("search", () => {
       no_cache: true,
       max_cache_age: 300,
     });
+  });
+
+  it("drops the deprecated topic from the wire and warns", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    fetchSpy.mockResolvedValueOnce(
+      jsonResponse({ query: "q", results: [], scrape: false }),
+    );
+
+    await client().search({ query: "q", topic: "news" });
+
+    const body = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    expect(body).toEqual({ query: "q" });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("topic"));
   });
 
   it("sends explicit publication date bounds", async () => {
@@ -1055,40 +1131,18 @@ describe("research polling", () => {
 // ---- Async start calls ignore the per-request timeout ----
 
 describe("async start timeout", () => {
-  it("crawl start is not aborted by the client timeout", async () => {
-    const wc = client({ timeout: 20 });
-    // Resolve the start well after the 20ms client timeout would have
-    // fired; with the timeout disabled for start calls it still works.
-    fetchSpy.mockImplementationOnce(
-      () =>
-        new Promise<Response>((resolve) =>
-          setTimeout(
-            () => resolve(jsonResponse({ id: "slow-job", status: "running" })),
-            60,
-          ),
-        ),
-    );
-    const job = await wc.crawl({ url: "https://example.com" });
-    expect(job.id).toBe("slow-job");
+  it("crawl start is bounded by the client timeout", async () => {
+    fetchSpy.mockImplementationOnce(abortableFetch);
+    await expect(
+      client({ timeout: 20 }).crawl({ url: "https://example.com" }),
+    ).rejects.toBeInstanceOf(TimeoutError);
   });
 
-  it("research start is not aborted by the client timeout", async () => {
-    const wc = client({ timeout: 20 });
-    fetchSpy.mockImplementationOnce(
-      () =>
-        new Promise<Response>((resolve) =>
-          setTimeout(
-            () => resolve(jsonResponse({ id: "r-slow", status: "running" })),
-            60,
-          ),
-        ),
-    );
-    // Status poll completes immediately.
-    fetchSpy.mockResolvedValueOnce(
-      jsonResponse({ id: "r-slow", query: "q", status: "completed" }),
-    );
-    const res = await wc.research({ query: "q" }, { interval: 5 });
-    expect(res.status).toBe("completed");
+  it("research start is bounded by the client timeout", async () => {
+    fetchSpy.mockImplementationOnce(abortableFetch);
+    await expect(
+      client({ timeout: 20 }).research({ query: "q" }, { interval: 5 }),
+    ).rejects.toBeInstanceOf(TimeoutError);
   });
 });
 
