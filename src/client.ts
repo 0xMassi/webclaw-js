@@ -45,8 +45,6 @@ import type {
   WatchListResponse,
   WatchCheckResponse,
   WebclawConfig,
-  ListExtractorsResponse,
-  VerticalScrapeResponse,
   CreateXMonitorRequest,
   UpdateXMonitorRequest,
   XMonitor,
@@ -75,13 +73,15 @@ export class Webclaw {
   // -- Public API methods --
 
   /**
-   * Scrape a single URL and extract its content.
-   * @param params - URL and extraction options (formats, selectors, caching).
+   * Scrape a single URL (`url`) or up to 100 URLs in parallel (`urls`) and
+   * extract content in one or more formats (markdown, text, llm, json, rawHtml,
+   * links, brand, summary, endpoints, diff, extract).
+   * @param params - URL(s) and extraction options.
    * @returns Extracted content in the requested formats.
    * @throws {WebclawError} On network or API errors.
    */
   async scrape(params: ScrapeRequest): Promise<ScrapeResponse> {
-    if (!params.url) throw new Error("url is required");
+    if (!params.url && !params.urls?.length) throw new Error("url or urls is required");
     return this.post<ScrapeResponse>("/v1/scrape", params);
   }
 
@@ -93,9 +93,7 @@ export class Webclaw {
    */
   async crawl(params: CrawlRequest): Promise<CrawlJob> {
     if (!params.url) throw new Error("url is required");
-    // Async start: no per-request timeout. The job is awaited via
-    // polling (which keeps its own deadline), not this call.
-    const res = await this.post<CrawlStartResponse>("/v1/crawl", params, null);
+    const res = await this.post<CrawlStartResponse>("/v1/crawl", params);
     return new CrawlJob(res.id, this);
   }
 
@@ -190,7 +188,11 @@ export class Webclaw {
    */
   async search(params: SearchRequest): Promise<SearchResponse> {
     if (!params.query) throw new Error("query is required");
-    return this.post<SearchResponse>("/v1/search", params);
+    const { topic, ...body } = params;
+    if (topic !== undefined) {
+      console.warn("webclaw: search() `topic` is deprecated and is no longer sent to the API.");
+    }
+    return this.post<SearchResponse>("/v1/search", body);
   }
 
   /**
@@ -218,18 +220,12 @@ export class Webclaw {
   ): Promise<ResearchResponse> {
     if (!params.query) throw new Error("query is required");
     const { maxIterations, maxSources, ...rest } = params;
-    // Async start: no per-request timeout. Completion is awaited via
-    // polling below, which enforces its own (interval, maxWait) deadline.
     const start = await this.post<ResearchStartResponse>(
       "/v1/research",
       { ...rest, max_iterations: rest.max_iterations ?? maxIterations, max_sources: rest.max_sources ?? maxSources },
-      null,
     );
 
     const interval = opts.interval ?? 2_000;
-    // The API runs every research job in deep mode (the deprecated
-    // `params.deep` flag is ignored), so always default to the 20-minute
-    // window. An explicit opts.maxWait still wins.
     const maxWait = opts.maxWait ?? 1_200_000;
 
     return pollUntilDone(
@@ -427,87 +423,28 @@ export class Webclaw {
     return this.post<ExportXAudienceResponse>("/v1/x/audience", params);
   }
 
-  // -- Vertical extractor methods --
-
-  /**
-   * List all vertical extractors available on the server. Returns the
-   * catalog as `{extractors: [{name, label, description, url_patterns}]}`.
-   * Useful for building UIs that let users pick an extractor by name.
-   *
-   * Extractors return typed JSON specific to the target site (title,
-   * price, stars, rating, etc.) rather than generic markdown.
-   * See {@link scrapeVertical} to run one.
-   */
-  async listExtractors(): Promise<ListExtractorsResponse> {
-    return this.get<ListExtractorsResponse>("/v1/extractors");
-  }
-
-  /**
-   * Run a specific vertical extractor by name.
-   *
-   * The server picks the parser from the `name` path parameter and
-   * runs it on `url`. The response envelope is
-   * `{vertical, url, data}` where `data` is an extractor-specific
-   * JSON object (its fields vary per site).
-   *
-   * @param name - Vertical extractor name. Call {@link listExtractors}
-   *   to discover names. Examples: "reddit", "github_repo",
-   *   "trustpilot_reviews", "youtube_video", "shopify_product".
-   * @param url - URL to extract. Must match the URL patterns the
-   *   extractor claims, or the server returns a 400.
-   * @throws {WebclawError} On URL mismatch, unknown vertical, or
-   *   upstream fetch failure.
-   */
-  async scrapeVertical(
-    name: string,
-    url: string,
-  ): Promise<VerticalScrapeResponse> {
-    if (!name) throw new Error("name is required");
-    if (!url) throw new Error("url is required");
-    return this.post<VerticalScrapeResponse>(
-      `/v1/scrape/${encodeURIComponent(name)}`,
-      { url },
-    );
-  }
-
   // -- Internal HTTP layer --
 
-  /**
-   * @param timeoutMs - Per-request abort deadline. Defaults to the
-   *   client timeout. Pass `null` to disable the deadline entirely —
-   *   used for async *start* calls (crawl/research start) which can
-   *   legitimately take longer than the sync-call budget; their results
-   *   are then awaited via polling, which keeps its own timeout.
-   */
-  private async request<T>(
-    path: string,
-    init: RequestInit,
-    timeoutMs: number | null = this.timeout,
-  ): Promise<T> {
+  private async request<T>(path: string, init: RequestInit): Promise<T> {
     const url = `${this.baseUrl}${path}`;
     const controller = new AbortController();
-    const timer =
-      timeoutMs === null
-        ? null
-        : setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), this.timeout);
 
     let res: Response;
     try {
-      res = await fetch(url, { ...init, signal: controller.signal });
+      res = await fetch(url, { ...init, redirect: "error", signal: controller.signal });
     } catch (err: unknown) {
       if (isAbortError(err)) {
-        throw new TimeoutError(timeoutMs ?? this.timeout);
+        throw new TimeoutError(this.timeout);
       }
       throw new WebclawError(
         err instanceof Error ? err.message : "Network request failed",
       );
     } finally {
-      if (timer !== null) clearTimeout(timer);
+      clearTimeout(timer);
     }
 
     if (res.ok) {
-      // 204, or any other success with an empty body (some endpoints
-      // reply 200/202 with no content). Don't try to parse "" as JSON.
       const text = await res.text();
       if (text.length === 0) {
         return undefined as T;
@@ -528,35 +465,36 @@ export class Webclaw {
       body ??
       res.statusText;
 
-    if (res.status === 401) throw new AuthenticationError(message);
-    if (res.status === 402) throw new CreditLimitError(message);
-    if (res.status === 403) throw new ScopeError(message);
-    if (res.status === 404) throw new NotFoundError(message);
-    if (res.status === 429) {
-      const retryAfter = parseRetryAfter(res.headers.get("retry-after"));
-      throw new RateLimitError(retryAfter);
-    }
+    const err =
+      res.status === 401 ? new AuthenticationError(message)
+      : res.status === 402 ? new CreditLimitError(message)
+      : res.status === 403 ? new ScopeError(message)
+      : res.status === 404 ? new NotFoundError(message)
+      : res.status === 429 ? new RateLimitError(parseRetryAfter(res.headers.get("retry-after")))
+      : new WebclawError(message, res.status, parsed ?? body);
 
-    throw new WebclawError(message, res.status, parsed ?? body);
+    const bodyId =
+      parsed && typeof parsed === "object" && "request_id" in parsed
+        ? (parsed as { request_id: unknown }).request_id
+        : undefined;
+    const requestId =
+      res.headers.get("x-request-id") || (typeof bodyId === "string" && bodyId) || undefined;
+    if (requestId) {
+      err.requestId = requestId;
+      err.message = `${err.message} (request id: ${requestId})`;
+    }
+    throw err;
   }
 
-  private post<T>(
-    path: string,
-    body: unknown,
-    timeoutMs: number | null = this.timeout,
-  ): Promise<T> {
-    return this.request<T>(
-      path,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${this.apiKey}`,
-        },
-        body: JSON.stringify(body),
+  private post<T>(path: string, body: unknown): Promise<T> {
+    return this.request<T>(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${this.apiKey}`,
       },
-      timeoutMs,
-    );
+      body: JSON.stringify(body),
+    });
   }
 
   private get<T>(path: string): Promise<T> {
