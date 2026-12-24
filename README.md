@@ -475,10 +475,6 @@ do {
 } while (cursor !== null);
 ```
 
-### `/v2` compatibility endpoints
-
-The API also exposes a v2-format compatibility surface at `/v2/scrape`, `/v2/crawl`, and `/v2/search`. This SDK does not wrap these endpoints; call them directly if you need them.
-
 ## Error Handling
 
 All errors extend `WebclawError`, so you can catch broadly or handle specific cases.
