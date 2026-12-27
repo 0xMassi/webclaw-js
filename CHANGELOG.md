@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 - 2026-12-28
+## 1.0.0 - 2026-12-27
 
 The first stable release, made for Webclaw 1.0.
 
