@@ -1,6 +1,6 @@
 {
   "name": "@webclaw/sdk",
-  "version": "0.7.0",
+  "version": "1.0.0",
   "description": "TypeScript SDK for the Webclaw web extraction API",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -47,7 +47,7 @@
   "devDependencies": {
     "tsup": "^8.4.0",
     "typescript": "^5.7.0",
-    "vitest": "4.1.12"
+    "vitest": "^5.1.2"
   },
   "license": "MIT",
   "engines": {
