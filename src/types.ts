@@ -443,6 +443,10 @@ export interface ResearchRequest {
   max_sources?: number;
   max_iterations?: number;
   topic?: string;
+  /** Public URL that gets one signed POST when the job ends. Ports 80, 443, 8080 and 8443. */
+  webhook_url?: string;
+  /** Secret that signs the POST. Left out, the API creates one and returns it once. */
+  webhook_secret?: string;
   /** @deprecated Use max_iterations */
   maxIterations?: number;
   /** @deprecated Use max_sources */
@@ -452,6 +456,8 @@ export interface ResearchRequest {
 export interface ResearchStartResponse {
   id: string;
   status: string;
+  /** Returned once, and only when `webhook_url` was sent. Needed to verify the POST. */
+  webhook_secret?: string;
 }
 
 export interface ResearchFinding {
@@ -493,6 +499,9 @@ export interface ResearchResponse {
   findings_count?: number;
   iterations?: number;
   elapsed_ms?: number;
+  webhook_url?: string;
+  /** `pending`, `delivered` or `failed`. */
+  webhook_status?: string;
   /** @deprecated Research always runs in deep mode; this flag is ignored by the API. */
   deep?: boolean;
 }

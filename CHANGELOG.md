@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0 - 2027-01-02
+
+- New `startResearch()` starts a research job and returns its ID without waiting.
+- Research takes `webhook_url` and an optional `webhook_secret`. Webclaw sends one signed POST when the job ends. `startResearch()` returns the secret once, and `verifyWebhookSignature()` checks the POST.
+
 ## 1.0.0 - 2026-12-27
 
 The first stable release, made for Webclaw 1.0.
