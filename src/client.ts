@@ -206,6 +206,23 @@ export class Webclaw {
   }
 
   /**
+   * Start a research job and return its id without waiting for the result.
+   * Pass `webhook_url` to get a signed POST when the job ends, or poll later
+   * with {@link getResearchStatus} or {@link waitForResearch}.
+   * @param params - Research query, limits and optional webhook.
+   * @returns The job id, and `webhook_secret` when a webhook was set.
+   */
+  async startResearch(params: ResearchRequest): Promise<ResearchStartResponse> {
+    if (!params.query) throw new Error("query is required");
+    const { maxIterations, maxSources, ...rest } = params;
+    return this.post<ResearchStartResponse>("/v1/research", {
+      ...rest,
+      max_iterations: rest.max_iterations ?? maxIterations,
+      max_sources: rest.max_sources ?? maxSources,
+    });
+  }
+
+  /**
    * Start a research job and poll until completion.
    * Every job runs in deep mode server-side, so the default poll timeout
    * is 20 minutes; pass `opts.maxWait` to override.
@@ -218,12 +235,7 @@ export class Webclaw {
     params: ResearchRequest,
     opts: ResearchPollOptions = {},
   ): Promise<ResearchResponse> {
-    if (!params.query) throw new Error("query is required");
-    const { maxIterations, maxSources, ...rest } = params;
-    const start = await this.post<ResearchStartResponse>(
-      "/v1/research",
-      { ...rest, max_iterations: rest.max_iterations ?? maxIterations, max_sources: rest.max_sources ?? maxSources },
-    );
+    const start = await this.startResearch(params);
 
     const interval = opts.interval ?? 2_000;
     const maxWait = opts.maxWait ?? 1_200_000;
