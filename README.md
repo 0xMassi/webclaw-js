@@ -266,6 +266,32 @@ const status = await client.getResearchStatus("your-existing-job-id");
 console.log(status.status);
 ```
 
+To get the result on your own server instead of waiting, start the job with a webhook:
+
+```typescript
+const job = await client.startResearch({
+  query: "How do modern web crawlers handle JavaScript rendering?",
+  webhook_url: "https://your-server.com/webhooks/research",
+});
+
+saveSecret(job.id, job.webhook_secret); // returned once
+```
+
+Webclaw sends one POST when the job ends: `research.completed` with the report, or `research.failed` with the error. Check it before you trust it, with the raw request body:
+
+```typescript
+import { verifyWebhookSignature } from "@webclaw/sdk";
+
+const ok = await verifyWebhookSignature({
+  secret,
+  timestamp: request.headers.get("x-webclaw-timestamp") ?? "",
+  signature: request.headers.get("x-webclaw-signature") ?? "",
+  payload: await request.text(),
+});
+```
+
+The `x-webclaw-job-id` header names the job. In rare cases the same POST arrives twice, so use it to ignore a repeat.
+
 ### Crawl
 
 Start an async crawl job that discovers and scrapes pages from a root URL.

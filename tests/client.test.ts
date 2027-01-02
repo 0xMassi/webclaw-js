@@ -1089,6 +1089,24 @@ describe("research polling", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(3);
   });
 
+  it("startResearch sends the webhook and returns without polling", async () => {
+    fetchSpy.mockResolvedValueOnce(
+      jsonResponse({ id: "r4", status: "processing", webhook_secret: "whsec_x" }),
+    );
+    const job = await client().startResearch({
+      query: "q",
+      maxSources: 3,
+      webhook_url: "https://hooks.example.com/r",
+    });
+    expect(job.webhook_secret).toBe("whsec_x");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchSpy.mock.calls[0][1].body)).toEqual({
+      query: "q",
+      max_sources: 3,
+      webhook_url: "https://hooks.example.com/r",
+    });
+  });
+
   it("research returns on failed status", async () => {
     fetchSpy.mockResolvedValueOnce(
       jsonResponse({ id: "r2", status: "running" }),
